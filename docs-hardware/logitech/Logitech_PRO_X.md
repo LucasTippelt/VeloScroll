@@ -27,7 +27,7 @@ Physical mapping confirmed by capturing live evdev events (press each side butto
 
 Both units also advertise `BTN_FORWARD` (277), `BTN_BACK` (278) and `BTN_TASK` (279) in their capability masks (`/sys/class/input/event*/device/capabilities/key`), but no physical button on this mouse emits them — the receiver advertises a broad block. So:
 
-- The code defaults in veloscroll.py work out of the box for this mouse: `SCROLL_BTN = BTN_SIDE` (lower side button) + `DISABLED_BTN = BTN_EXTRA` swallows the upper side button so it does nothing while you use the lower one to scroll.
+- The code defaults in veloscroll.py work out of the box for this mouse: `SCROLL_BTN = BTN_SIDE` (lower side button) + `DISABLED_BTN = BTN_EXTRA` makes the upper side button toggle scroll bypass — its click action is consumed either way, so it does nothing at OS level while you use the lower one to scroll.
 - If you'd rather keep both side buttons functional, set `DISABLED_BTN = none`.
 - **Horizontal velocity scrolling:** with `DISABLED_BTN = none`, setting `SCROLL_BTN_H = BTN_EXTRA` makes the upper side button horizontal velocity scroll — mouse X movement drives `REL_HWHEEL`/`REL_HWHEEL_HI_RES` through the same ramp, and both side buttons stay active. Intended direction: hand right scrolls right. *Not yet verified on this mouse* (no hardware access where this was written) — hold it and pan in a browser to confirm; if inverted, note that `INVERT` cannot fix it (it flips both axes): the direction comes from a one-line sign in veloscroll.py's ticker, so correcting it means editing code — an exception to the config.ini-only rule, and your edit will need re-applying after updates. Better: report what you observe as an issue so the upstream default can be fixed.
 
@@ -39,7 +39,7 @@ Wheel/axes: relative only (`REL_X`, `REL_Y`, vertical + horizontal wheel incl. h
 ```ini
 DEVICE_MATCH = 0x46d, 0x4093
 SCROLL_BTN = BTN_SIDE        # or whichever side button you confirm in Verify below
-DISABLED_BTN = BTN_EXTRA     # swallow the upper side button; set none to keep it working
+DISABLED_BTN = BTN_EXTRA     # toggle scroll bypass on the upper side button; set none to keep it working
 DPI = 1600                   # your current DPI setting
 ```
 

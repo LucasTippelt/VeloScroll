@@ -156,7 +156,7 @@ Each button can be mapped to at most one role, and the three role codes must be 
 |-----------------|----------|
 | `SCROLL_BTN`    | Hold to scroll, or tap-to-toggle while `TOGGLE_SCROLL = true` (tap again to disengage; releasing does nothing while latched). In both modes its press and release edges are consumed and never reach the OS, so **that button loses its normal click action while the daemon runs.** |
 | `SCROLL_BTN_H`  | Optional second axis. Horizontal by default: mouse X movement drives `REL_HWHEEL`/`REL_HWHEEL_HI_RES` through the vertical ramp, unless overridden by the `_H` keys. With `VERTICAL_H = true` it scrolls vertically instead (up/down movement drives `REL_WHEEL`, same `_H`-key values). Has its own toggle mode via `TOGGLE_SCROLL_H`; unset or `none` falls back to `TOGGLE_SCROLL`. Set `none` to disable the feature. |
-| `DISABLED_BTN`  | Swallowed entirely (does nothing). Set `none` to disable this feature. |
+| `DISABLED_BTN`  | Scroll Bypass latch: press toggles bypassing velocity scrolling entirely on/off at runtime (always starts off); while ON the scroll buttons behave as normal clicks and movement is unmediated. Its press/release/repeat edges are consumed in both states and never reach the OS, so **that button loses its normal click action while the daemon runs.** Set `none` to disable this feature. |
 
 All remaining buttons pass through as-is, whatever their codes, subject to the behavior below while a scroll session is active.
 

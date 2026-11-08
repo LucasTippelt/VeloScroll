@@ -49,6 +49,7 @@ os.environ.setdefault("VELOSCROLL_DISTANCE_FILE", _DEFAULT_DISTANCE_ENV)
 _STATE_KEYS = (
     "DEADZONE", "FULL", "DEADZONE_H", "FULL_H",
     "held", "held_v", "held_h", "mode", "offset", "h_offset", "acc_notch", "ticker_reset", "btn_left_down",
+    "scroll_bypass",   # runtime latch (never persisted): a latched test must never leak into the next one
     "_cfg_stat", "_cfg_load_info",
     "CONFIG_PATH",   # hot-reload/parse tests point it at tmp files; a leaked path must never outlive its test
     "_state_writing",   # the sim harness flips this on (like main()); unit tests must start from the fresh-import value

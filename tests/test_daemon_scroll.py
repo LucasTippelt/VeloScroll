@@ -178,13 +178,17 @@ def test_free_events_pass_through_held_rels_and_wheel_are_swallowed(sim):
     ]
 
 
-def test_disabled_button_never_reaches_the_os(sim):
+def test_bypass_key_edges_never_reach_the_os(sim):
     ini = "[veloscroll]\nDISABLED_BTN = BTN_TASK\n"
     with sim(ini) as s:
-        push(s.dev, e.EV_KEY, e.BTN_TASK, 1)       # disabled button swallowed when free...
+        push(s.dev, e.EV_KEY, e.BTN_TASK, 1)       # bypass key press latches ON (consumed)...
         time.sleep(0.05)
-        _press(s, e.BTN_SIDE)                      # ...and while held (it is not a scroll button here)
-        push(s.dev, e.EV_KEY, e.BTN_TASK, 2)       # key repeat: still swallowed
+        push(s.dev, e.EV_KEY, e.BTN_TASK, 2)       # key repeat while latched: still consumed...
+        time.sleep(0.05)
+        push(s.dev, e.EV_KEY, e.BTN_TASK, 1)       # press again latches OFF (consumed)...
+        time.sleep(0.05)
+        _press(s, e.BTN_SIDE)                      # normal hold works once unlatched...
+        push(s.dev, e.EV_KEY, e.BTN_TASK, 2)       # repeat while held: still consumed in both states
         time.sleep(0.05)
         _release(s, e.BTN_SIDE)
         push(s.dev, e.EV_KEY, e.BTN_LEFT, 1)       # ...while other buttons pass through untouched

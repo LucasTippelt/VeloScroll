@@ -80,7 +80,7 @@ All helper scripts live in the [`helpers/`](helpers/) directory; only `veloscrol
   - `NAME_MATCH`: a simpler fallback using a case-insensitive substring of the device name.
 - **Virtual device (`veloscroll-mouse`):** VeloScroll creates a virtual mouse. On KDE Plasma (Wayland), a seeding script (`veloscroll_seed.py`) can copy your real mouse's per-device pointer settings to this virtual device, so it feels identical without opening system settings.
 - **Button pass-through:** All other mouse buttons (side, extra, DPI, etc.) pass through as-is. The virtual device advertises a wide range of standard button codes (`0x100`–`0x11F`) to maximize compatibility.
-- **Swallow a button:** `DISABLED_BTN` lets you completely disable a specific mouse button.
+- **Scroll Bypass (`DISABLED_BTN`):** bind any button to latch bypassing velocity scrolling entirely — press toggles it on/off at runtime (always starts off); while ON the scroll buttons behave as normal clicks and movement is unmediated. The optional GUI shows a red tray icon when latched (requires `STATE_FILE = true`).
 - **Chaining with other tools:** Feed another tool's virtual device (e.g. from input-remapper) into VeloScroll by pointing `NAME_MATCH` at the virtual node (set `DEVICE_MATCH` to `None`).
 
 ### 🔧 Debugging and maintenance

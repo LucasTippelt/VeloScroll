@@ -61,7 +61,8 @@ SCROLL_BTN_H = none
 ; must differ from SCROLL_BTN/DISABLED_BTN.
 
 DISABLED_BTN = none
-; key code of a button that is swallowed entirely and does nothing else: evdev name or decimal code
+; [scroll-bypass] key code of a button that latches bypassing velocity scrolling entirely: evdev name or decimal code
+; press toggles it on/off at runtime (always starts off per daemon start); while ON the scroll buttons behave as normal clicks and movement is unmediated.
 ; `none` disables this feature (default)
 
 ; --- logging -------------------------------------------------------------------

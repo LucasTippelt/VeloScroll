@@ -32,7 +32,7 @@ Keys with an `_H` suffix are horizontal variants. Where noted, an unset or `none
 | `DPI` | Your mouse's current DPI (counts/inch). Converts inches to raw counts. | Set it to your mouse's current DPI setting, not its maximum. |
 | `SCROLL_BTN` | Key code of the button to hold for scrolling (evdev name like `BTN_SIDE`, or decimal code, e.g. `275`). | Find it with `ListButtonPresses.py` (see [Installation](INSTALL.md#installation), step 6). Names are `evdev.ecodes.BTN_*`. |
 | `SCROLL_BTN_H` | Optional second button to hold for velocity scrolling. By default horizontal, driven by mouse X movement (emits `REL_HWHEEL`/`REL_HWHEEL_HI_RES`), using the vertical ramp unless overridden by the `_H` keys. With `VERTICAL_H = true` it emits vertical wheel events from up/down movement instead, at the same `_H`-key values. Evdev name or decimal code, or `none` to disable (default). | Must differ from `SCROLL_BTN` and `DISABLED_BTN`. `INVERT` flips both axes (`INVERT_H` overrides it for the H axis); see the hardware docs for direction notes. |
-| `DISABLED_BTN` | Key code that is swallowed and does nothing, or `none` to disable this feature. | Set `none` if you don't want to disable a button. |
+| `DISABLED_BTN` | Scroll Bypass latch (`[scroll-bypass]`): key code of a button that toggles bypassing velocity scrolling entirely on/off at runtime (always starts off per daemon start); while ON the scroll buttons behave as normal clicks and movement is unmediated. Or `none` to disable this feature. | Every edge of this button is consumed in both states, so it never reaches the OS — its only effect is toggling the latch. The GUI shows a red tray icon while latched (requires `STATE_FILE = true`). Set `none` if you don't want a bypass latch. |
 
 ### Engagement mode
 

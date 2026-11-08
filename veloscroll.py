@@ -34,9 +34,8 @@ DEVICE_MATCH = None                 # RECOMMENDED selector: overrides NAME_MATCH
                                     #   a USB ID pair like (0x46d, 0xc084) — stable across reboots/ports (`ls -l /dev/input/by-id`, or see README), or
                                     #   for two identical mice: a stable path string "/dev/input/by-id/usb-..." / ".../by-path/..." (port-pinned)
 SCROLL_BTN = e.BTN_SIDE             # the button that enables veloscroll when pressed
-DISABLED_BTN = None                 # a button that gets disabled
-                                    # [disabled-btn] optional feature: swallow one button so it does nothing.
-                                    # If you do NOT want a disabled button, set "none" here 
+DISABLED_BTN = None                 # [scroll-bypass] optional feature: key code of a button that latches BYPASSING velocity scrolling entirely (vertical + horizontal) — press toggles it on/off at runtime, always starting off per daemon start; while ON the scroll buttons behave as normal clicks and movement is unmediated.
+                                    # If you do NOT want a bypass latch, set "none" here 
 SCROLL_BTN_H = None                 # optional second hold button for horizontal velocity scrolling; "none" disables the feature
 TOGGLE_SCROLL = False               # how SCROLL_BTN engages velocity scrolling: False (default) = hold-to-scroll, the button must stay pressed; True = tap to toggle on, tap again to off
 TOGGLE_SCROLL_H = None              # horizontal variant of TOGGLE_SCROLL for SCROLL_BTN_H; None = fall back to the vertical value
@@ -65,7 +64,7 @@ DISTANCE_FILE = False               # True: write /run/veloscroll/distance (live
 DE_WM = "kde-plasma"                # pointer-settings backend for veloscroll_seed.py; only "kde-plasma" supported so far
 VIRTUAL_NAME = "veloscroll-mouse"   # name of the virtual device, advertised with the real mouse's USB IDs (see sync_virtual_device)
 MAX_BACKUPS = 5                     # helper-script setting (veloscroll_preset.py + helpers/veloscroll_seed.py): max number of .bak-* backups to keep per file family (config.ini.bak-*, preset <name>.ini.bak-*, kcminputrc.bak-*); -1 = unlimited, N >= 1 = keep only the newest N after each run that writes a backup, 0 = backups disabled entirely (no .bak-* file is written by any helper run)
-DAEMON_VERSION = "2.0.0"            # release version published in the state/distance documents' `version` field; keep in sync with veloscroll.service's Description (see VERSIONING.md)
+DAEMON_VERSION = "2.1.0"            # release version published in the state/distance documents' `version` field; keep in sync with veloscroll.service's Description (see VERSIONING.md)
 
 
 # --- config.ini layer ---------------------------------------------------------
@@ -317,7 +316,7 @@ def _log(level, msg):
 
 def apply_values(v):
     """Assign all 30 keys under the lock; returns [(key, old, new)] for changed keys."""
-    global DEADZONE, FULL, DEADZONE_H, FULL_H, held, held_v, held_h, offset, h_offset, acc_notch, ticker_reset, btn_left_down, _cfg_stat
+    global DEADZONE, FULL, DEADZONE_H, FULL_H, held, held_v, held_h, offset, h_offset, acc_notch, ticker_reset, btn_left_down, scroll_bypass, _cfg_stat
     changed = []
     with lock:
         prev_btn = SCROLL_BTN
@@ -325,6 +324,7 @@ def apply_values(v):
         prev_tog = TOGGLE_SCROLL
         prev_tog_h = TOGGLE_SCROLL_H
         prev_vert_h = VERTICAL_H
+        prev_disabled = DISABLED_BTN
         startup = _cfg_stat is None            # first apply: model line counts as a change even if values equal the defaults
         for key in DAEMON_KEYS:
             new = v[key]
@@ -337,13 +337,21 @@ def apply_values(v):
         FULL_H = (FULL_IN_H if FULL_IN_H is not None else FULL_IN) * DPI
         if (SCROLL_BTN != prev_btn or SCROLL_BTN_H != prev_btn_h
                 or TOGGLE_SCROLL != prev_tog or TOGGLE_SCROLL_H != prev_tog_h
-                or VERTICAL_H != prev_vert_h):   # live button swap, scroll-mode switch, or vertical-H mode flip: don't carry a stuck-held/latched state over (D7)
+                or VERTICAL_H != prev_vert_h
+                or DISABLED_BTN != prev_disabled):   # live button swap, scroll-mode switch, vertical-H mode flip, or bypass-key rebind: don't carry a stuck-held/latched state over (D7)
             held = False
             held_v = held_h = False
             offset = h_offset = 0
             acc_notch = 0
             ticker_reset = True
             btn_left_down = False                  # a stale left-down flag must never arm drag mode on the next session
+            if DISABLED_BTN != prev_disabled and scroll_bypass:   # rebind/none mid-latch must not leave a stuck-on latch (B4)
+                scroll_bypass = False
+                _log(2, "bypass latch cleared by button-key change")
+        if not STATE_FILE:      # flag off at startup or flipped off by an accepted reload: drop the stale feed document so /run/veloscroll keeps nothing for a disabled feed (the first apply always runs, covering pre-placed files)
+            _cleanup_feed(STATE_PATH)
+        if not DISTANCE_FILE:
+            _cleanup_feed(DISTANCE_PATH)
         for key, old, new in changed:          # enabling LATENCY_LOG: start a fresh observation epoch (no stale windows/hold ts)
             if key == "LATENCY_LOG" and new is True and old is not True:
                 _lat_reset_hold()
@@ -378,6 +386,7 @@ h_offset = 0            # H-mode distance from the press point, in counts — RE
 acc_notch = 0
 ticker_reset = True     # one-shot flag: ticker zeroes rate/acc on next tick (new hold / axis switch)
 btn_left_down = False   # BTN_LEFT physically down — while held during a session, drag mode forwards movement to the cursor and pauses velocity output
+scroll_bypass = False   # latched bypass of velocity scrolling (vertical + horizontal): toggled by DISABLED_BTN press edges only; always starts false per daemon start — a runtime latch, never persisted, never part of config/presets/state values dict
 lock = threading.Lock()
 
 active = {}             # path -> thread handling that device (started by supervisor)
@@ -400,6 +409,38 @@ _smooth_rate = 0.0            # ticker's smoothed signed scroll rate (notches/s)
 _dist_held_published = False  # ticker: a held session is currently publishing distance docs — one final idle doc goes out on release
 _state_write_warn_ts = 0.0    # monotonic ts of the last state-write failure log (rate-limited: status output must not spam)
 _distance_write_warn_ts = 0.0  # same, for the distance file
+_cleanup_feed_warn_ts = 0.0   # same, for feed cleanup failures
+
+
+def _cleanup_feed(path):
+    """Remove a feed file plus its orphaned `.tmp-*` crash leftovers when its flag is off; best-effort, never raises — status files must not disturb scrolling.
+
+    Only the exact feed path and this feed's own tmp pattern in its directory are ever touched (never other files, never the directory itself: under systemd RuntimeDirectory owns /run/veloscroll's lifecycle)."""
+    d = os.path.dirname(path)
+    base = os.path.basename(path)
+
+    def warn(exc):
+        global _cleanup_feed_warn_ts
+        now = time.monotonic()
+        if now - _cleanup_feed_warn_ts >= 30.0:   # rate-limited like the write-failure logs above
+            _cleanup_feed_warn_ts = now
+            _log(0, f"could not clean up feed file {path}: {exc}")
+
+    try:
+        os.unlink(path)
+    except FileNotFoundError:
+        pass
+    except OSError as exc:
+        warn(exc)
+    try:
+        for name in os.listdir(d):
+            if name.startswith(f".{base}.tmp-"):   # crash leftovers from the atomic tmp + os.replace writes
+                try:
+                    os.unlink(os.path.join(d, name))
+                except OSError as exc:
+                    warn(exc)
+    except OSError as exc:
+        warn(exc)
 
 
 def _write_state_nolock():
@@ -428,6 +469,7 @@ def _write_state_nolock():
             for path, d in sorted(devices.items())
         ],
         "active": held,      # a scroll session is engaged (held)
+        "bypass": scroll_bypass,   # scroll bypass latch ON — GUIs render the red tray icon from this field (additive: older GUIs ignore it)
         "virtual_device_name": VIRTUAL_NAME,
     }
     tmp = os.path.join(os.path.dirname(STATE_PATH), f".{os.path.basename(STATE_PATH)}.tmp-{os.getpid()}")
@@ -792,7 +834,7 @@ def ticker():
 
 
 def run(path):
-    global held, held_v, held_h, mode, offset, h_offset, acc_notch, ticker_reset, btn_left_down
+    global held, held_v, held_h, mode, offset, h_offset, acc_notch, ticker_reset, btn_left_down, scroll_bypass
     try:
         dev = evdev.InputDevice(path)
     except OSError as exc:
@@ -856,7 +898,23 @@ def run(path):
                     if LATENCY_LOG:
                         _lat_input_sample(ev, now_mono)
 
-                    if ev.type == e.EV_KEY and (ev.code == SCROLL_BTN or ev.code == SCROLL_BTN_H):
+                    # [scroll-bypass] a DISABLED_BTN press edge toggles the bypass latch (release/repeat are no-ops); every edge of this key is consumed in both states — same physical contract as the old swallow behavior. While latched ON, velocity scrolling is entirely bypassed: scroll buttons pass through below and no session can be engaged, so REL_X/Y + wheel flow normally and the cursor is never frozen.
+                    if ev.type == e.EV_KEY and ev.code == DISABLED_BTN:
+                        if ev.value == 1:
+                            scroll_bypass = not scroll_bypass
+                            if scroll_bypass:   # drop any active session fresh — exactly apply_values' live-swap reset block semantics (don't carry a stuck-held state over)
+                                held = False
+                                held_v = held_h = False
+                                offset = h_offset = 0
+                                acc_notch = 0
+                                ticker_reset = True
+                                if LATENCY_LOG:
+                                    _lat["press_ts"] = None      # leave btn_left_down alone — it reflects physical reality
+                            _log(1, f"scroll bypass latched {'on' if scroll_bypass else 'off'}")
+                            _write_state_nolock()   # publish the flip for GUIs without waiting for a reload; distance feed is untouched by design while idle/latched
+                        continue
+
+                    if ev.type == e.EV_KEY and not scroll_bypass and (ev.code == SCROLL_BTN or ev.code == SCROLL_BTN_H):
                         is_h = ev.code == SCROLL_BTN_H
                         held_before = held                           # a session engage/disengage must publish `active` for GUIs
                         tog = TOGGLE_SCROLL                          # effective scroll mode for this axis; unset TOGGLE_SCROLL_H falls back to the vertical value
@@ -927,10 +985,6 @@ def run(path):
                         if held != held_before:                          # press/release engaged/disengaged the session -> publish active status
                             _write_state_nolock()
                             _write_distance_nolock()                     # distance feed flips `active` without waiting for the next tick
-                        continue
-
-                    # [disabled-btn] swallows the disabled button (it never reaches the OS).
-                    if ev.type == e.EV_KEY and ev.code == DISABLED_BTN:
                         continue
 
                     # BTN_LEFT edge tracking for drag-select; placed after the blocks above so a consumed/disabled

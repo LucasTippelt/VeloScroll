@@ -14,9 +14,11 @@ import veloscroll_tuning_helper as th
 @pytest.fixture(autouse=True)
 def reset_helper_state(vs):
     th._hold = {"v": None, "h": None}
+    th._bypass = False
     th._at_line_start = True
     yield
     th._hold = {"v": None, "h": None}
+    th._bypass = False
     th._at_line_start = True
 
 

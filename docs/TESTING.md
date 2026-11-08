@@ -18,7 +18,7 @@ Then run the whole suite from the repo root:
 python3 -m pytest tests/ --tb=short        # everything (~30 s; the hot-reload e2e test is ~18 s of that)
 python3 -m pytest tests/test_daemon_scroll.py            # one file
 python3 -m pytest "tests/test_check_config.py::test_invalid_values"   # one (parameterized) test
-python3 -m pytest tests/ --collect-only -q               # list all 355 tests without running them
+python3 -m pytest tests/ --collect-only -q               # list all 367 tests without running them
 ```
 
 The CI workflow `.github/workflows/test.yml` runs exactly `python3 -m pytest tests/ --tb=short` on ubuntu-latest after `pip install -r requirements-dev.txt`.
@@ -28,7 +28,7 @@ The CI workflow `.github/workflows/test.yml` runs exactly `python3 -m pytest tes
 | Tier | What runs | Hardware | Purpose |
 | --- | --- | --- | --- |
 | **Unit** (`test_config_parse`, `test_check_config`, `test_latency_model`, `test_preset_ops`, `test_seed_backend`, `tuning_helper_units`, `list_scripts`) | Pure functions in isolation; fake `busctl`/subprocess for the seed backend | none | Pin parse rules, validation messages, ramp math and CLI helpers line-for-line |
-| **Integration** (`test_daemon_scroll`, `test_daemon_toggle_dualaxis`, `test_hot_reload_state`, `test_supervisor`) | The real `veloscroll.py` module in-process: its actual `run()` event loop, ticker, `_maybe_reload_config()` and `supervisor()`, driven by fake evdev input devices with a recording UInput (`tests/fakes.py`) | faked | Pin daemon behavior — notch math, held-event swallowing, toggle/dual-axis rules, reload semantics |
+| **Integration** (`test_daemon_scroll`, `test_daemon_scroll_bypass`, `test_daemon_toggle_dualaxis`, `test_hot_reload_state`, `test_supervisor`) | The real `veloscroll.py` module in-process: its actual `run()` event loop, ticker, `_maybe_reload_config()` and `supervisor()`, driven by fake evdev input devices with a recording UInput (`tests/fakes.py`) | faked | Pin daemon behavior — notch math, held-event swallowing, scroll-bypass latch, toggle/dual-axis rules, reload semantics |
 | **E2E** (`test_startup_matrix`, `test_hot_reload_e2e`, `test_preset_cli`, `test_seed_cli`, `test_docs_links`) | The real programs as subprocesses (or `main()` in-process for the seed CLI), against temp config files and a live daemon process | none (the e2e daemon uses an unmatchable `NAME_MATCH`, so it never grabs a device) | Pin what a user actually sees: startup output, exit codes, stdout/stderr strings, files created on disk |
 
 ## Test files — what each test does
@@ -114,7 +114,7 @@ The CI workflow `.github/workflows/test.yml` runs exactly `python3 -m pytest tes
 - `test_h_mode_rel_x_emits_positive_hwheel` — held horizontal button: REL_X drives REL_HWHEEL with the same notch invariant
 - `test_vertical_h_mode_accumulates_rel_y_and_emits_vertical_wheel` — VERTICAL_H: up/down movement in H mode emits vertical wheel codes only, using the `_H` ramp values
 - `test_free_events_pass_through_held_rels_and_wheel_are_swallowed` — free state passes every REL and wheel event through verbatim; held state swallows REL_X/REL_Y (frozen cursor) while the model's own wheel events still go out; after release everything passes again — exact write-list equality
-- `test_disabled_button_never_reaches_the_os` — DISABLED_BTN is consumed even while another button is held
+- `test_bypass_key_edges_never_reaches_the_os` — the Scroll Bypass key (DISABLED_BTN) is consumed in both latch states, including repeats and while a session is held; other buttons pass through untouched
 - `test_release_stops_emitting_permanently` — no further emission after the hold ends, even with more motion
 - `test_startup_output_reports_config_overrides` — real startup path prints `config loaded from <path> (N override(s))`
 - `test_grab_line_and_virtual_device_identity` — grab log line and the virtual device advertising the grabbed mouse's USB IDs
@@ -122,6 +122,14 @@ The CI workflow `.github/workflows/test.yml` runs exactly `python3 -m pytest tes
 - `test_left_release_resumes_from_fresh_origin` — releasing left mid-session resets the origin: sub-deadzone movement afterwards emits nothing (without the reset, a FULL-scale offset would emit at max rate); also pins the quick-click edge case
 - `test_left_down_before_side_press_arms_drag_mode` — left pressed before the session starts arms drag mode immediately; every write is a passthrough with zero wheel emissions
 - `test_left_release_keeps_distance_when_reset_disabled` — LEFT_CLICK_RESET = false: releasing left keeps the FULL-scale distance, so movement afterwards continues scrolling at max rate (the mirror of the fresh-origin test)
+
+**`tests/test_daemon_scroll_bypass.py`** — the Scroll Bypass latch (repurposed `DISABLED_BTN`, v2.1.0):
+- `test_latch_starts_false_and_toggles_on_press_edge` — always starts false per daemon start; press edges toggle, release/repeat are no-ops while latched
+- `test_latched_scroll_buttons_motion_and_wheel_pass_through_verbatim` — while ON: scroll buttons (both axes), REL_X/REL_Y and all four wheel codes pass through verbatim with zero velocity output even when motion follows a "held" scroll button (exact write-list equality)
+- `test_latch_off_restores_hold_to_scroll_on_next_fresh_press` — unlatching restores normal hold-to-scroll on the next fresh press edge
+- `test_latch_on_mid_session_drops_it_and_still_held_button_does_not_rearm` — latch-on mid-session drops it fresh; a still-held-down scroll button does not re-arm on latch-off (motion stays inert); the next fresh press starts clean with emissions from a fresh origin
+- `test_state_document_carries_bypass_field_across_toggles` — the state document's additive `bypass` field flips false→true→false across toggles; the `values` dict shape is unchanged
+- `test_hot_reload_rebind_while_latched_clears_the_latch` / `test_hot_reload_none_while_latched_unsticks` — hot-reloading DISABLED_BTN while latched (rebind or none) clears the latch with a level-2 log line; after none the old key passes through verbatim
 
 **`tests/test_daemon_toggle_dualaxis.py`** — toggle latches and dual-axis rules:
 - `test_toggle_latch_release_edge_and_repeat_are_noop` — a toggled button latches on press; release edges and key-repeat don't retrigger

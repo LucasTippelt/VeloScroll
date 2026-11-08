@@ -47,6 +47,7 @@ class SetupError(Exception):
 
 _BTN_NAMES = {}             # button code -> BTN_* name; filled from evdev.ecodes after the veloscroll import
 _hold = {"v": None, "h": None}   # axis -> per-hold measurement dict (press_ts / dz_crossed / max_reached / peak); None when no session on that axis
+_bypass = False             # scroll bypass latch — mirrors the daemon's scroll_bypass: toggled by DISABLED_BTN press edges only, always starts off; while ON scroll buttons pass through and no hold session can be engaged (the helper has no state file of its own)
 _at_line_start = True        # output bookkeeping: the last write ended at the start of a fresh line
 _print_lock = threading.Lock()
 
@@ -164,7 +165,8 @@ def _end_hold(vs, axis):
 
 
 def _reader(vs, path, dev, ui, stop):
-    """Per-device event loop mirroring veloscroll.run() (hold-mode state machine, same clamping, same swallowed-event set) — but held RELs/wheel are dropped instead of scrolled, everything else is forwarded via the temporary UInput device. Like run()'s read_loop it is select-driven so pass-through stays smooth (any event wakes it instantly); only difference: each wait is capped at 100 ms so Ctrl-C exits promptly even when the mouse is quiet."""
+    """Per-device event loop mirroring veloscroll.run() (hold-mode state machine, scroll-bypass latch, same clamping, same consumed-event set) — but held RELs/wheel are dropped instead of scrolled, everything else is forwarded via the temporary UInput device. Like run()'s read_loop it is select-driven so pass-through stays smooth (any event wakes it instantly); only difference: each wait is capped at 100 ms so Ctrl-C exits promptly even when the mouse is quiet."""
+    global _bypass
     while not stop.is_set():
         try:
             r, _, _ = select.select([dev.fd], [], [], 0.1)   # instant wake on any event (no poll delay for pass-through); bounded wait -> prompt Ctrl-C
@@ -175,7 +177,21 @@ def _reader(vs, path, dev, ui, stop):
                     continue
                 for ev in batch:
                     with vs.lock:                                      # whole event under the daemon's lock — a hot reload can switch values between events (same as run())
-                        if ev.type == e.EV_KEY and (ev.code == vs.SCROLL_BTN or ev.code == vs.SCROLL_BTN_H):
+                        # [scroll-bypass] a DISABLED_BTN press edge toggles the bypass latch — same semantics as the daemon; every edge of this key is consumed in both states. While ON, scroll buttons pass through below and no hold session can be engaged.
+                        if ev.type == e.EV_KEY and ev.code == vs.DISABLED_BTN:
+                            if ev.value == 1:
+                                _bypass = not _bypass
+                                if _bypass:      # drop any active session fresh — same reset as the daemon's latch-on path (accumulators zeroed under vs.lock)
+                                    vs.held = False
+                                    vs.held_v = vs.held_h = False
+                                    vs.offset = 0
+                                    vs.h_offset = 0
+                                    _hold["v"] = None      # per-hold measurement state: nothing to measure while bypassed (the next press starts a fresh hold)
+                                    _hold["h"] = None
+                                _line(f"[bypass] latched {'on' if _bypass else 'off'}")
+                            continue
+
+                        if ev.type == e.EV_KEY and not _bypass and (ev.code == vs.SCROLL_BTN or ev.code == vs.SCROLL_BTN_H):
                             is_h = ev.code == vs.SCROLL_BTN_H
                             axis = "h" if is_h else "v"
                             name = _btn_name(ev.code)
@@ -199,10 +215,6 @@ def _reader(vs, path, dev, ui, stop):
                                     vs.mode = axis
                                     vs.offset = vs.h_offset = 0
                                     _begin_hold(axis)
-                            continue
-
-                        # [disabled-btn] swallows the disabled button (it never reaches the OS) — same as the daemon
-                        if ev.type == e.EV_KEY and ev.code == vs.DISABLED_BTN:
                             continue
 
                         if vs.held and ev.type == e.EV_REL and ev.code in (e.REL_X, e.REL_Y):
@@ -229,6 +241,7 @@ def _reader(vs, path, dev, ui, stop):
 
 def _maybe_reload(vs):
     """One reload check mirroring veloscroll._maybe_reload_config (veloscroll.py:806) — but printed unconditionally, since this is a terminal tool."""
+    global _bypass
     try:
         st = os.stat(vs.CONFIG_PATH)
     except OSError:
@@ -250,6 +263,9 @@ def _maybe_reload(vs):
         _line("config reload rejected, keeping current values: " + "; ".join(errors))
         return
     changed = vs.apply_values(values)             # takes vs.lock internally; in-progress holds keep their accumulators while thresholds/counts switch to the new values immediately (daemon semantics)
+    if any(k == "DISABLED_BTN" for k, _, _ in changed) and _bypass:   # rebind/none mid-latch un-sticks the latch — same as the daemon's apply_values reset
+        _bypass = False
+        _line("[bypass] latch cleared by button-key change")
     if changed:
         _line("config reloaded: " + ", ".join(f"{k} {o!r}->{n!r}" for k, o, n in changed))
 

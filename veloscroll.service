@@ -1,5 +1,5 @@
 [Unit]
-Description=Veloscroll v2.0.1 - velocity scrolling
+Description=Veloscroll v2.1.0 - velocity scrolling
 # stop crash-looping instead of restarting forever (5 failures / 60 s -> failed state)
 StartLimitIntervalSec=60
 StartLimitBurst=5
@@ -35,8 +35,6 @@ ProtectProc=invisible
 # /run/veloscroll/state is the JSON status snapshot for GUI frontends; RuntimeDirectory= creates it root-owned at unit start and removes it on stop, ReadWritePaths lifts exactly that dir out of ProtectSystem=strict
 RuntimeDirectory=veloscroll
 ReadWritePaths=/run/veloscroll
-# live scroll metrics in the state file's `live` field (GUI curve marker); the daemon only writes it while a session is held
-Environment=VELOSCROLL_STATE_LIVE=1
 # no networking at all
 RestrictAddressFamilies=AF_UNIX AF_NETLINK
 # Deliberately NOT set: PrivateDevices (needs /dev/input/* + /dev/uinput), CapabilityBoundingSet

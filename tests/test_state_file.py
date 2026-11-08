@@ -64,7 +64,7 @@ def test_startup_apply_writes_full_document(sim, tmp_path, monkeypatch):
     with sim(STATE_ON) as s:
         wait_until(lambda: os.path.exists(state))     # first document arrives on grab success (sim has no main(); it publishes the same full contract)
         data = _read(state)
-        assert data["version"] == "2.0.0"
+        assert data["version"] == "2.1.0"
         assert data["pid"] == os.getpid()             # in-process daemon
         assert data["config_path"] == s.vs.CONFIG_PATH
         assert data["config_mtime_ns"] == os.stat(s.vs.CONFIG_PATH).st_mtime_ns
@@ -149,7 +149,7 @@ def test_distance_docs_track_both_axes_while_held(sim, tmp_path, monkeypatch):
         data = _read(dist)
         assert set(data) == {"version", "pid", "active", "mode",
                              "distance_in_v", "distance_in_h", "rate_nps", "ts"}   # the GUI's live curve markers read exactly these
-        assert data["version"] == "2.0.0" and data["pid"] == os.getpid()
+        assert data["version"] == "2.1.0" and data["pid"] == os.getpid()
         assert data["active"] is False and data["mode"] is None                     # idle at startup...
         assert data["distance_in_v"] == 0.0 and data["distance_in_h"] == 0.0
 
@@ -213,6 +213,46 @@ def test_rejected_reload_reports_error_in_state(sim, tmp_path, monkeypatch):
         data = _read(state)
         assert "CURVE" in (data["reload_error"] or "")   # the error string names the bad key...
         assert data["values"]["CURVE"] == 0.75           # ...while every effective value stays unchanged
+
+
+# ---------------- feed cleanup when flags are off (stale documents in /run/veloscroll) ----------------
+
+def test_startup_removes_stale_feed_files_when_flags_off(sim, tmp_path, monkeypatch):
+    state = _state_env(tmp_path, monkeypatch)
+    dist = _distance_env(tmp_path, monkeypatch)
+    with open(state, "w", encoding="utf-8") as f:   # stale state document from a previous run...
+        f.write("{}")
+    with open(dist, "w", encoding="utf-8") as f:    # ...and its distance companion...
+        f.write("{}")
+    orphan = os.path.join(os.path.dirname(state), ".state.tmp-99999")   # crash leftover from an atomic tmp + os.replace write
+    with open(orphan, "w", encoding="utf-8") as f:
+        f.write("{")
+    other = os.path.join(os.path.dirname(state), "unrelated.txt")       # a file that must never be touched
+    with open(other, "w", encoding="utf-8") as f:
+        f.write("keep me")
+    with sim() as s:                                  # flags default to False; the startup apply (first apply always runs) cleans up
+        assert not os.path.exists(state)              # stale state document is gone...
+        assert not os.path.exists(dist)               # ...and so is the distance one...
+        assert not os.path.exists(orphan)             # ...including this feed's orphaned tmp leftover
+    assert os.path.exists(other)                      # other files in the directory are never touched
+
+
+def test_hot_reload_flag_off_removes_feed_file(sim, tmp_path, monkeypatch):
+    state = _state_env(tmp_path, monkeypatch)
+    dist = _distance_env(tmp_path, monkeypatch)
+    with sim(DISTANCE_ON) as s:                       # both flags on at startup...
+        wait_until(lambda: os.path.exists(state))     # ...both feeds are live...
+        wait_until(lambda: os.path.exists(dist))
+        with open(s.vs.CONFIG_PATH, "w", encoding="utf-8") as f:   # flip both flags off -> the accepted reload cleans up within one call (no supervisor cycle needed on this path)
+            f.write("[veloscroll]\nSTATE_FILE = false\nDISTANCE_FILE = false\n")
+        s.vs._maybe_reload_config()                   # sim harness has no supervisor thread; drive the same reload directly
+        assert not os.path.exists(state)              # documents are gone immediately...
+        assert not os.path.exists(dist)
+        with open(s.vs.CONFIG_PATH, "w", encoding="utf-8") as f:   # flag back on recreates normally afterwards
+            f.write("[veloscroll]\nSTATE_FILE = true\nDISTANCE_FILE = true\n")
+        s.vs._maybe_reload_config()
+        wait_until(lambda: os.path.exists(state))     # apply_values publishes the moment a flag flips on...
+        wait_until(lambda: os.path.exists(dist))      # ...for both feeds
 
 
 # ---------------- unit: key parsing / validation / registry ----------------
@@ -305,7 +345,7 @@ def test_write_state_serializes_contract_fields(vs, tmp_path):
         vs._write_state_nolock()              # call-site variant used while holding `lock`...
     vs._write_state()                         # ...and the locking wrapper for unlocked callers (e.g. reload rejects)
     data = json.loads(state.read_text(encoding="utf-8"))
-    assert data["version"] == "2.0.0" and data["pid"] == os.getpid()
+    assert data["version"] == "2.1.0" and data["pid"] == os.getpid()
     assert data["config_path"] == vs.CONFIG_PATH
     assert data["config_mtime_ns"] == 0       # the default test config path does not exist
     assert data["reload_ok"] is True and data["reload_error"] is None
