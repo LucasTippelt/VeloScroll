@@ -2,6 +2,13 @@
 
 All notable changes to VeloScroll are documented in this file.
 
+## [v2.1.0]
+- **Scroll Bypass (`DISABLED_BTN`):** the "swallow a button" no-op is now a latch that bypasses velocity scrolling entirely (vertical + horizontal). A press edge toggles it on/off at runtime — always starts off per daemon start, never persisted; while ON the scroll buttons behave as normal clicks and movement passes through unmediated. Set `none` to disable the feature.
+  - The optional GUI renders a red tray icon from the new additive `bypass` field in the state file (requires `STATE_FILE = true`; older GUIs ignore it).
+- **Cleanup of `/run/veloscroll`:** stale feed documents (`state`, `distance`) and their orphaned `.tmp-*` crash leftovers are removed at startup and on an accepted hot-reload whenever the corresponding flag is off. Only each feed's exact path and its own tmp pattern in that directory are ever touched — never other files, never the directory itself (systemd `RuntimeDirectory` owns `/run/veloscroll`'s lifecycle).
+- Parity with GUI 2.Y.Z (full parity with 2.2.0+, gracefull fallback with earlier versions) Once enough features accumulate or a real parity break occures, Version will be bumped to v3.0.0 and the leftover DISABLED_BTN key will get renamed into SCROLL_BYPASS_BTN which will actually break parity.
+
+
 ## [v2.0.0]
 
 Versioning-scheme re-baseline (see VERSIONING.md): X now marks parity breaks with the GUI, Y new features/behavior changes in either component, Z bugfixes and doc updates. The only contract change: the `/run/veloscroll/state` + `/run/veloscroll/distance` documents' `version` field now carries the release version (`2.0.0`) instead of a fixed integer; otherwise unchanged from v1.4.x (copy-deploy model).
