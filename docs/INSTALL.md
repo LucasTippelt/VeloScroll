@@ -13,27 +13,25 @@
 
 ### 1. Install dependencies
 
-VeloScroll needs **Python 3 + evdev**. Install the distro package:
+VeloScroll's daemon and helper programs are C++ (built with CMake); only the preset helper is Python. Install a C++ toolchain and Python 3:
 
 | Distribution  | Command |
 |---------------|---------|
-| Debian/Ubuntu | `sudo apt install python3-evdev` |
-| Fedora        | `sudo dnf install python3-evdev` |
-| Arch          | `sudo pacman -S python-evdev` |
-| openSUSE      | `sudo zypper in python3-evdev` |
+| Debian/Ubuntu | `sudo apt install cmake g++ python3` |
+| Fedora        | `sudo dnf install cmake g++ python3` |
+| Arch          | `sudo pacman -S cmake gcc python` |
+| openSUSE      | `sudo zypper in cmake g++ python3` |
 
-**Fallback:** pip inside a virtualenv: `python3 -m venv <dir>`, activate it, then `pip install evdev`.
+The C++ code talks to `/dev/input` directly (raw evdev ioctls).
 
 ### 2. Clone the project and make it user-owned
 
 Clone the repository to a stable location, then take ownership of the checkout:
 
 ```bash
-sudo git clone https://github.com/LucasTippelt/VeloScroll /opt/veloscroll
+sudo git clone -b cpp https://github.com/LucasTippelt/VeloScroll /opt/veloscroll
 sudo chown -R $USER:$USER /opt/veloscroll
 ```
-
-The repo is uniformly user-writable source — **nothing root-executed lives in it** (see step 4). This keeps `git pull` sudo-free and means a pulled change can never reach root on its own: new code reaches the daemon only through an explicit deploy.
 
 ### 3. Create the config file
 
@@ -42,31 +40,30 @@ sudo mkdir -p /etc/veloscroll
 sudo cp /opt/veloscroll/config.ini.example /etc/veloscroll/config.ini
 ```
 
-All settings below go in `/etc/veloscroll/config.ini`, **not** in `veloscroll.py`.
+All settings below go in `/etc/veloscroll/config.ini`.
 
-### 4. Deploy the root-executed files
+### 4. Build and deploy the root-executed files
 
-The daemon (and every helper you run with `sudo`) executes from a deployed copy in `/usr/lib/veloscroll` — never from the checkout. Copy the five elevated files there before anything else runs as root:
+Build the C++ programs, install the five binaries, then deploy the Python preset:
 
 ```bash
-sudo mkdir -p /usr/lib/veloscroll/helpers
-sudo cp /opt/veloscroll/veloscroll.py /opt/veloscroll/veloscroll_preset.py /usr/lib/veloscroll/
-sudo cp /opt/veloscroll/helpers/ListDeviceNames.py \
-        /opt/veloscroll/helpers/ListButtonPresses.py \
-        /opt/veloscroll/helpers/veloscroll_tuning_helper.py /usr/lib/veloscroll/helpers/
+cd /opt/veloscroll
+cmake -B build
+cmake --build build -j"$(nproc)"
+sudo cmake --install build                       # installs the five binaries + veloscroll.service + docs
+sudo cp /opt/veloscroll/veloscroll_preset.py /usr/lib/veloscroll/
 sudo chown -R root:root /usr/lib/veloscroll
-sudo chmod 755 /usr/lib/veloscroll /usr/lib/veloscroll/*.py \
-               /usr/lib/veloscroll/helpers /usr/lib/veloscroll/helpers/*.py
+sudo chmod 755 /usr/lib/veloscroll /usr/lib/veloscroll/veloscroll_preset.py
 ```
 
-The block is idempotent — re-run it any time (it's the update flow in [Updating](UPDATING.md)). `helpers/veloscroll_seed.py` is deliberately not deployed: it always runs as your user, never elevated.
+The block is idempotent — re-run it any time (it's the update flow in [Updating](UPDATING.md)). The `veloscroll_seed` binary is installed like the others, but you run it **as your user, never elevated** (step 7), so it targets your `~/.config` instead of `/root/.config`.
 
 ### 5. Find your device
 
 List all input devices with their USB IDs:
 
 ```bash
-sudo python3 /usr/lib/veloscroll/helpers/ListDeviceNames.py
+sudo /usr/lib/veloscroll/ListDeviceNames
 ```
 
 Set `DEVICE_MATCH` to your mouse's USB ID pair (the last two columns of the list), and `DPI` to its current DPI:
@@ -87,7 +84,7 @@ This is **highly recommended**: it selects exactly one device (stable across reb
 Print every key event your device emits (movement and scroll events are filtered out; Ctrl-C to stop):
 
 ```bash
-sudo python3 /usr/lib/veloscroll/helpers/ListButtonPresses.py XY
+sudo /usr/lib/veloscroll/ListButtonPresses XY
 ```
 
 `XY` is your mouse's node number from the device list (a full path works too). Press every button once and verify that **no codes outside 256–287** are reported. If yes, you can skip the "Mice with non-standard buttons" and "Supported button code range" sections.
@@ -113,11 +110,11 @@ SCROLL_BTN = 275
 
 > **If you are unsure about this step, skip it.** It is not required.
 
-If your desktop environment has per-device pointer settings, seed them so that `veloscroll-mouse` starts out feeling exactly like your real mouse. Run the seed script (`veloscroll_seed.py`, [options](ADVANCED.md#veloscroll_seedpy-options)) **as your user, not root**, following your desktop environment's guide (see [Desktop environment pointer settings](#desktop-environment-pointer-settings)). If your desktop environment is not yet supported by `veloscroll_seed.py`, you will adjust the settings manually in step 10.
+If your desktop environment has per-device pointer settings, seed them so that `veloscroll-mouse` starts out feeling exactly like your real mouse. Run the seed program (`veloscroll_seed`, [options](ADVANCED.md#veloscroll_seed-options)) **as your user, not root**, following your desktop environment's guide (see [Desktop environment pointer settings](#desktop-environment-pointer-settings)). If your desktop environment is not yet supported by `veloscroll_seed`, you will adjust the settings manually in step 10.
 
 ### 8. Install the systemd service
 
-The unit executes the deployed copy from step 4 (`/usr/lib/veloscroll/veloscroll.py`), so that deploy must be in place before enabling — otherwise the unit fails to start:
+The unit executes the deployed copy from step 4 (`/usr/lib/veloscroll/veloscroll`), so that deploy must be in place before enabling — otherwise the unit fails to start:
 
 ```bash
 sudo cp /opt/veloscroll/veloscroll.service /etc/systemd/system/
@@ -162,7 +159,7 @@ All remaining buttons pass through as-is, whatever their codes, subject to the b
 
 ### Supported button code range
 
-The virtual device advertises `EV_KEY` codes `0x100`–`0x11F` (decimal **256–287**): `BTN_MISC`/`BTN_0`–`BTN_9` and `BTN_LEFT`…`BTN_TASK` (the `cap` dict at the top of `veloscroll.py`). Extra side/top buttons on many-button mice, such as DPI or back/forward keys reported as `BTN_SIDE`, `BTN_EXTRA`, `BTN_TASK`, or `BTN_5`–`BTN_9`, pass through and work without code edits.
+The virtual device advertises `EV_KEY` codes `0x100`–`0x11F` (decimal **256–287**): `BTN_MISC`/`BTN_0`–`BTN_9` and `BTN_LEFT`…`BTN_TASK` (the capability set in `src/common/evdev.cpp`). Extra side/top buttons on many-button mice, such as DPI or back/forward keys reported as `BTN_SIDE`, `BTN_EXTRA`, `BTN_TASK`, or `BTN_5`–`BTN_9`, pass through and work without code edits.
 
 Codes **outside** 256–287 are not advertised, so such buttons might do nothing:
 
@@ -199,8 +196,8 @@ Follow your desktop environment's guide end-to-end for the full commands and exp
 
 Notes:
 
-- **Seeding** (`veloscroll_seed.py`) is currently supported on **KDE Plasma (Wayland) only**. X11 has Global Pointer Settings.
-- On desktop environments with **Global Pointer Settings** (no per device mouse settings in your systems settings app), running `veloscroll_seed.py` is not necessary. Your pointer settings should stay consistent out of the box.
+- **Seeding** (`veloscroll_seed`) is currently supported on **KDE Plasma (Wayland) only**. X11 has Global Pointer Settings.
+- On desktop environments with **Global Pointer Settings** (no per device mouse settings in your systems settings app), running `veloscroll_seed` is not necessary. Your pointer settings should stay consistent out of the box.
 - If your desktop environment has **per-device pointer settings** and seeding is not supported, adjust the pointer settings for the virtual device (default name: `veloscroll-mouse`) in your system settings once after install, so they match how your actual mouse feels. This is a one-time setup.
 
 ---

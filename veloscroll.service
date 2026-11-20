@@ -1,12 +1,12 @@
 [Unit]
-Description=Veloscroll v2.1.0 - velocity scrolling
+Description=Veloscroll v2.1.0 - velocity scrolling c++
 # stop crash-looping instead of restarting forever (5 failures / 60 s -> failed state)
 StartLimitIntervalSec=60
 StartLimitBurst=5
 
 [Service]
 # the deployed copy, never the checkout — see docs/UPDATING.md ("the running daemon is always the deployed copy")
-ExecStart=/usr/bin/python3 /usr/lib/veloscroll/veloscroll.py
+ExecStart=/usr/lib/veloscroll/veloscroll
 Restart=on-failure
 RestartSec=1
 # --- sandboxing: the daemon only reads config.ini, opens /dev/input/* + /dev/uinput, and logs to stdout/journal ---
@@ -23,11 +23,11 @@ RestrictSUIDSGID=true
 LockPersonality=true
 # RestrictRealtime: daemon never sets realtime scheduling; 250 Hz ticker uses plain sleep
 RestrictRealtime=true
-# MemoryDenyWriteExecute: no JIT or writable+executable mappings — CPython only maps its own read-only code pages
+# MemoryDenyWriteExecute: no JIT or writable+executable mappings — the C++ binary maps only read-only code/data pages
 MemoryDenyWriteExecute=true
 # RestrictNamespaces: the daemon never creates namespaces (no unshare/CLONE_NEW*); also closes a sandbox-escape vector
 RestrictNamespaces=true
-# ProtectClock: all timing is monotonic (time.monotonic / perf_counter) — no wall-clock reads to protect against
+# ProtectClock: all timing is monotonic (std::chrono steady_clock) — no wall-clock reads to protect against
 ProtectClock=true
 # ProtectProc=invisible: the daemon reads nothing from /proc; hiding it removes kernel-info reconnaissance
 ProtectProc=invisible

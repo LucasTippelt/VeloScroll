@@ -5,33 +5,33 @@ Nothing here is needed for normal use.
 ## Contents
 
 1. [Advanced notes (not needed for normal use)](#advanced-notes-not-needed-for-normal-use)
-2. [`veloscroll_seed.py` options](#veloscroll_seedpy-options)
+2. [`veloscroll_seed` options](#veloscroll_seed-options)
 3. [Latency & debugging](#latency--debugging)
 
 ---
 
 ## Advanced notes (not needed for normal use)
 
-`DE_WM` and `VIRTUAL_NAME` at the top of `veloscroll.py` belong to `veloscroll_seed.py`. Both are intentionally **not** in `config.ini`.
+`DE_WM` and `VIRTUAL_NAME` (defaults in `src/common/config.cpp`) belong to `veloscroll_seed`. Both are intentionally **not** in `config.ini`.
 
-Only touch them if you maintain a fork or run an unusual setup. Like every edit to `veloscroll.py`, changes need a restart (`sudo systemctl restart veloscroll`) and will be lost (or conflict) on the next [update](UPDATING.md).
+Only touch them if you maintain a fork or run an unusual setup. Like every edit to the C++ source, changes need a rebuild + redeploy + restart (`sudo systemctl restart veloscroll`) and will be lost (or conflict) on the next [update](UPDATING.md).
 
 | Constant | Meaning |
 |----------|---------|
-| `DE_WM` | Which pointer-settings backend the seed script uses. Supported values live in its backend registry (`BACKENDS`, currently only `kde-plasma`; per-DE guides in [`docs-desktop/`](../docs-desktop/)). An unknown value makes the seed script exit with an error listing the supported ones. |
-| `VIRTUAL_NAME` | Name of the virtual device (default `veloscroll-mouse`). It is advertised together with your real mouse's USB IDs, so per-device pointer rules might apply to it automatically. The seed script looks for exactly this name, so keep the default unless you run several daemon instances side by side. |
+| `DE_WM` | Which pointer-settings backend the seed program uses. Supported values live in its backend registry (`BACKENDS`, currently only `kde-plasma`; per-DE guides in [`docs-desktop/`](../docs-desktop/)). An unknown value makes the seed program exit with an error listing the supported ones. |
+| `VIRTUAL_NAME` | Name of the virtual device (default `veloscroll-mouse`). It is advertised together with your real mouse's USB IDs, so per-device pointer rules might apply to it automatically. The seed program looks for exactly this name, so keep the default unless you run several daemon instances side by side. |
 
 ### Pointing the daemon at another config file
 
 For tests or per-user setups you can point the daemon at another file:
 
 ```bash
-VELOSCROLL_CONFIG=/path/to/config.ini python3 veloscroll.py
+VELOSCROLL_CONFIG=/path/to/config.ini /usr/lib/veloscroll/veloscroll
 ```
 
 ---
 
-## `veloscroll_seed.py` options
+## `veloscroll_seed` options
 
 Run as your **desktop user, not root** (as root it would target `/root/.config`). All modes operate on KDE Plasma's `kcminputrc`, currently the only implemented backend.
 
@@ -100,7 +100,7 @@ latency: input p50=2.1ms p95=8.4ms max=21.7ms n=1204 | tick period=4.0ms overrun
 |-------|-------------------------|
 | `input p50/p95/max` | Kernel timestamp → daemon arrival over the last 1 s. p50 ≈ your USB polling interval (1–8 ms). A high p95 points at USB/power/scheduler issues, not the daemon. |
 | `tick period` | Actual ticker loop period. Should sit at ≈ `TICK` (4.0 ms by default). |
-| `overrun_max`, `overruns` | Worst/number of ticks that woke late in the window. An occasional single-digit-ms blip is normal GIL/scheduler noise; sustained overruns mean CPU starvation. |
+| `overrun_max`, `overruns` | Worst/number of ticks that woke late in the window. An occasional single-digit-ms blip is normal scheduler noise; sustained overruns mean CPU starvation. |
 | `press->emit` | Button-down → first scroll event emitted (p50 per hold). Includes your deadzone travel time, so expect it to be larger than `crossing->emit`. |
 | `crossing->emit` | Moment the distance first passed the deadzone → first emit. Isolates daemon latency from how fast you move; healthy systems stay within ~2 ticks (≤ 8 ms at default `TICK`). |
 | `uinput_write_max` | Slowest `/dev/uinput` write+syn in the window. Single-digit milliseconds or less is normal. |
@@ -110,7 +110,7 @@ latency: input p50=2.1ms p95=8.4ms max=21.7ms n=1204 | tick period=4.0ms overrun
 | Symptom | Likely cause |
 |---------|--------------|
 | High input p95 (p50 fine) | USB power management, flaky cable/port, kernel scheduler load. Try another port/cable, disable USB autosuspend for the mouse. |
-| `tick period` > `TICK` or frequent overruns | CPU saturation or GIL stalls (e.g. config reloads, slow uinput writes). Check system load and `uinput_write_max`. |
+| `tick period` > `TICK` or frequent overruns | CPU saturation or scheduler stalls (e.g. config reloads, slow uinput writes). Check system load and `uinput_write_max`. |
 | Large `press->emit`, small `crossing->emit` | Normal: you spent time moving past the deadzone. Not a bug; lower `DEADZONE_IN` if starting feels slow. |
 | Healthy daemon lines but scrolling still looks laggy | Likely: Compositor/app side (frame pacing, app smooth-scroll settings). Out of scope for this daemon. You can try to lower `TICK` even further if system load/overruns look fine. **Be careful with this, I would advice AGAINST going above 1000hz (0.001).**|
 

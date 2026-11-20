@@ -1,22 +1,23 @@
 # Install & usage on Cinnamon
 
-This guide takes you from an empty system to a verified running daemon, end-to-end, on **Cinnamon** (X11 or Wayland; the commands below were tested as-is on an apt-based install, e.g. Linux Mint/Ubuntu — `sudo apt install python3-evdev`). [VeloScroll](../README.md) is a small Linux daemon that turns one mouse button into variable-velocity hold-to-scroll. It follows the general [installation guide](../docs/INSTALL.md), with only Step 6 (pointer settings) Cinnamon-specific. Like GNOME, Cinnamon exposes only *global* pointer settings that apply to every mouse — so there is nothing to seed: `veloscroll-mouse` inherits your existing sensitivity/acceleration automatically (verified in testing: pointer behavior was unchanged after install).
+This guide takes you from an empty system to a verified running daemon, end-to-end, on **Cinnamon** (X11 or Wayland; the commands below were tested as-is on an apt-based install, e.g. Linux Mint/Ubuntu — `sudo apt install cmake g++ python3`). [VeloScroll](../README.md) is a small Linux daemon that turns one mouse button into variable-velocity hold-to-scroll. It follows the general [installation guide](../docs/INSTALL.md), with only Step 6 (pointer settings) Cinnamon-specific. Like GNOME, Cinnamon exposes only *global* pointer settings that apply to every mouse — so there is nothing to seed: `veloscroll-mouse` inherits your existing sensitivity/acceleration automatically (verified in testing: pointer behavior was unchanged after install).
 
 ## Step 1 — Install dependencies
 
-### Python 3 + evdev
+### C++ toolchain + Python 3
+The daemon and helper programs are C++ (built with CMake); only the preset helper is Python.
 ```bash
-sudo apt install python3-evdev
+sudo apt install cmake g++ python3
 ```
 
 ### systemd (soft dependency)
-- The script can run standalone without it (python3 veloscroll.py), but the provided install path uses veloscroll.service, a root system unit for automatic restarts — so systemd is needed for that setup.
+- The daemon can run standalone without it (`/usr/lib/veloscroll/veloscroll`), but the provided install path uses veloscroll.service, a root system unit for automatic restarts — so systemd is needed for that setup.
 - Per-user units (systemctl --user) also work but aren't covered here.
 
 ## Step 2 — Clone the project
 
 ```bash
-sudo git clone https://github.com/LucasTippelt/VeloScroll /opt/veloscroll
+sudo git clone -b cpp https://github.com/LucasTippelt/VeloScroll /opt/veloscroll
 sudo chown -R $USER:$USER /opt/veloscroll
 ```
 
@@ -28,29 +29,28 @@ The checkout is uniformly user-writable source — nothing root-executed lives i
 sudo mkdir -p /etc/veloscroll && sudo cp /opt/veloscroll/config.ini.example /etc/veloscroll/config.ini
 ```
 
-All settings go in `/etc/veloscroll/config.ini`, **not** `veloscroll.py` — do not edit `veloscroll.py`, since local edits are lost on the next update. Everything else has a working default; for all tunables see [Customize and reload](../docs/CONFIGURATION.md#customize-and-reload).
+All settings go in `/etc/veloscroll/config.ini`, **not** the daemon source — do not edit the daemon source, since local edits are lost on the next update. Everything else has a working default; for all tunables see [Customize and reload](../docs/CONFIGURATION.md#customize-and-reload).
 
 The daemon (and every helper you run with `sudo`) executes from a deployed copy in `/usr/lib/veloscroll`, never the checkout — deploy it now, before Step 4:
 
 ```bash
-sudo mkdir -p /usr/lib/veloscroll/helpers
-sudo cp /opt/veloscroll/veloscroll.py /opt/veloscroll/veloscroll_preset.py /usr/lib/veloscroll/
-sudo cp /opt/veloscroll/helpers/ListDeviceNames.py \
-        /opt/veloscroll/helpers/ListButtonPresses.py \
-        /opt/veloscroll/helpers/veloscroll_tuning_helper.py /usr/lib/veloscroll/helpers/
+cd /opt/veloscroll
+cmake -B build
+cmake --build build -j"$(nproc)"
+sudo cmake --install build                       # installs the five binaries + veloscroll.service + docs
+sudo cp /opt/veloscroll/veloscroll_preset.py /usr/lib/veloscroll/
 sudo chown -R root:root /usr/lib/veloscroll
-sudo chmod 755 /usr/lib/veloscroll /usr/lib/veloscroll/*.py \
-               /usr/lib/veloscroll/helpers /usr/lib/veloscroll/helpers/*.py
+sudo chmod 755 /usr/lib/veloscroll /usr/lib/veloscroll/veloscroll_preset.py
 ```
 
-The block is idempotent — re-run it after every update ([Updating](../docs/UPDATING.md)). `helpers/veloscroll_seed.py` stays user-run from the repo (never elevated).
+The block is idempotent — re-run it after every update ([Updating](../docs/UPDATING.md)). The `veloscroll_seed` binary is installed like the others, but you run it **as your user, never elevated**, so it targets your `~/.config` instead of `/root/.config`.
 
 ## Step 4 — Find your device
 
 List all input devices with their USB IDs:
 
 ```bash
-sudo python3 /usr/lib/veloscroll/helpers/ListDeviceNames.py
+sudo /usr/lib/veloscroll/ListDeviceNames
 ```
 
 Set, in `/etc/veloscroll/config.ini`:
@@ -70,7 +70,7 @@ Other options:
 Print every key event your device emits (movement/scroll events are filtered out; Ctrl-C to stop):
 
 ```bash
-sudo python3 /usr/lib/veloscroll/helpers/ListButtonPresses.py XY
+sudo /usr/lib/veloscroll/ListButtonPresses XY
 ```
 
 `XY` is the node number of your mouse from Step 4 (a full path like `/dev/input/eventX` works too). Press every button once and confirm that **no codes outside 256–287** are reported; if any are, see [Mice with non-standard buttons](../docs/INSTALL.md#mice-with-non-standard-buttons) in the installation guide. Note the button(s) you want to use for vertical/horizontal scrolling down — decimal is easiest (the number, e.g. 275).
@@ -94,7 +94,7 @@ The constants are available as `evdev.ecodes.BTN_*`; set your choice in `/etc/ve
 
 Cinnamon's System Settings → Mouse & Touchpad exposes only *global* pointer sensitivity/acceleration — there are no per-device rules, so nothing needs copying or applying: `veloscroll-mouse` starts out feeling exactly like your real mouse because both use the same global values. Verified in testing: pointer settings were unchanged after install and no follow-up step was needed. General notes in [Desktop environment pointer settings](../docs/INSTALL.md#desktop-environment-pointer-settings) of the installation guide.
 
-**Do not run `veloscroll_seed.py` here.** 
+**Do not run `veloscroll_seed` here.** 
 
 ## Step 7 — Install the systemd service
 
@@ -126,7 +126,7 @@ i.e. `grabbed <path> <device name>`. That's it — from here on, use the section
 
 - All input is now routed through the virtual device `veloscroll-mouse`, but sensitivity/acceleration stay *global*: whatever you set in System Settings → Mouse & Touchpad applies to every mouse, including `veloscroll-mouse`.
 - While veloscroll runs, the daemon exclusively grabs the real mouse — its own movement is bypassed and only the virtual device's events reach your apps; since both share the same global values, there is nothing to keep in sync.
-- Adjust the global settings once under System Settings → Mouse & Touchpad if you want a different feel; there are no per-device entries on Cinnamon, so no stale config accumulates and `veloscroll_seed.py` plays no role at all.
+- Adjust the global settings once under System Settings → Mouse & Touchpad if you want a different feel; there are no per-device entries on Cinnamon, so no stale config accumulates and `veloscroll_seed` plays no role at all.
 
 ## Switching mice on Cinnamon
 

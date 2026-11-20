@@ -105,7 +105,7 @@ Unknown keys in a preset file are warned about and ignored, like unknown `config
 
 ## Backups and recovery
 
-**Backups and pruning.** Each load that changes `config.ini` first writes `config.ini.bak-<timestamp>`. A save-overwrite backs up the preset file as `<name>.ini.bak-*`. Both families are pruned per `MAX_BACKUPS`, a hot-reloaded key in `config.ini` shared with `veloscroll_seed.py`: `-1` = unlimited, default 5 keeps only the newest five of each family after every run that writes a backup. With `MAX_BACKUPS = 0`, backups are disabled entirely — no command writes any `.bak-*` files (existing ones stay untouched) and pruning is a no-op for that run. A no-op load (values already equal) writes nothing and makes no backup either way.
+**Backups and pruning.** Each load that changes `config.ini` first writes `config.ini.bak-<timestamp>`. A save-overwrite backs up the preset file as `<name>.ini.bak-*`. Both families are pruned per `MAX_BACKUPS`, a hot-reloaded key in `config.ini` shared with `veloscroll_seed`: `-1` = unlimited, default 5 keeps only the newest five of each family after every run that writes a backup. With `MAX_BACKUPS = 0`, backups are disabled entirely — no command writes any `.bak-*` files (existing ones stay untouched) and pruning is a no-op for that run. A no-op load (values already equal) writes nothing and makes no backup either way.
 
 **Recovery.** `backups` lists every backup of the config and its presets. `restore [BACKUP]` puts one back over its original:
 

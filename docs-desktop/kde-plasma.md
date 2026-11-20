@@ -4,22 +4,21 @@ This guide takes you from an empty system to a verified running daemon, end-to-e
 
 ## Step 1 — Install dependencies
 
-### Python 3 + evdev
-Distro packages:
-  - Debian/Ubuntu: `sudo apt install python3-evdev`
-  - Fedora: `sudo dnf install python3-evdev`
-  - Arch: `sudo pacman -S python-evdev`
-  - openSUSE: `sudo zypper in python3-evdev`
-  - Fallback: pip inside a virtualenv (`python3 -m venv <dir>`, activate it, then `pip install evdev`).
+### C++ toolchain + Python 3
+The daemon and helper programs are C++ (built with CMake); only the preset helper is Python. Distro packages:
+  - Debian/Ubuntu: `sudo apt install cmake g++ python3`
+  - Fedora: `sudo dnf install cmake g++ python3`
+  - Arch: `sudo pacman -S cmake gcc python`
+  - openSUSE: `sudo zypper in cmake g++ python3`
 
 ### systemd (soft dependency)
-- The script can run standalone without it (python3 veloscroll.py), but the provided install path uses veloscroll.service, a root system unit for automatic restarts — so systemd is needed for that setup.
+- The daemon can run standalone without it (`/usr/lib/veloscroll/veloscroll`), but the provided install path uses veloscroll.service, a root system unit for automatic restarts — so systemd is needed for that setup.
 - Per-user units (systemctl --user) also work but aren't covered here.
 
 ## Step 2 — Clone the project
 
 ```bash
-sudo git clone https://github.com/LucasTippelt/VeloScroll /opt/veloscroll
+sudo git clone -b cpp https://github.com/LucasTippelt/VeloScroll /opt/veloscroll
 sudo chown -R $USER:$USER /opt/veloscroll
 ```
 
@@ -31,29 +30,28 @@ The checkout is uniformly user-writable source — nothing root-executed lives i
 sudo mkdir -p /etc/veloscroll && sudo cp /opt/veloscroll/config.ini.example /etc/veloscroll/config.ini
 ```
 
-All settings go in `/etc/veloscroll/config.ini`, **not** `veloscroll.py` — do not edit `veloscroll.py`, since local edits are lost on the next update. Everything else has a working default; for all tunables see [Customize and reload](../docs/CONFIGURATION.md#customize-and-reload).
+All settings go in `/etc/veloscroll/config.ini`, **not** the daemon source — do not edit the daemon source, since local edits are lost on the next update. Everything else has a working default; for all tunables see [Customize and reload](../docs/CONFIGURATION.md#customize-and-reload).
 
 The daemon (and every helper you run with `sudo`) executes from a deployed copy in `/usr/lib/veloscroll`, never the checkout — deploy it now, before Step 4:
 
 ```bash
-sudo mkdir -p /usr/lib/veloscroll/helpers
-sudo cp /opt/veloscroll/veloscroll.py /opt/veloscroll/veloscroll_preset.py /usr/lib/veloscroll/
-sudo cp /opt/veloscroll/helpers/ListDeviceNames.py \
-        /opt/veloscroll/helpers/ListButtonPresses.py \
-        /opt/veloscroll/helpers/veloscroll_tuning_helper.py /usr/lib/veloscroll/helpers/
+cd /opt/veloscroll
+cmake -B build
+cmake --build build -j"$(nproc)"
+sudo cmake --install build                       # installs the five binaries + veloscroll.service + docs
+sudo cp /opt/veloscroll/veloscroll_preset.py /usr/lib/veloscroll/
 sudo chown -R root:root /usr/lib/veloscroll
-sudo chmod 755 /usr/lib/veloscroll /usr/lib/veloscroll/*.py \
-               /usr/lib/veloscroll/helpers /usr/lib/veloscroll/helpers/*.py
+sudo chmod 755 /usr/lib/veloscroll /usr/lib/veloscroll/veloscroll_preset.py
 ```
 
-The block is idempotent — re-run it after every update ([Updating](../docs/UPDATING.md)). `helpers/veloscroll_seed.py` (Step 6) is deliberately not deployed: it always runs as your user, never elevated.
+The block is idempotent — re-run it after every update ([Updating](../docs/UPDATING.md)). The `veloscroll_seed` binary (Step 6) is installed like the others, but you run it **as your user, never elevated**, so it targets your `~/.config` instead of `/root/.config`.
 
 ## Step 4 — Find your device
 
 List all input devices with their USB IDs:
 
 ```bash
-sudo python3 /usr/lib/veloscroll/helpers/ListDeviceNames.py
+sudo /usr/lib/veloscroll/ListDeviceNames
 ```
 
 Set, in `/etc/veloscroll/config.ini`:
@@ -73,7 +71,7 @@ Other options:
 Print every key event your device emits (movement/scroll events are filtered out; Ctrl-C to stop):
 
 ```bash
-sudo python3 /usr/lib/veloscroll/helpers/ListButtonPresses.py XY
+sudo /usr/lib/veloscroll/ListButtonPresses XY
 ```
 
 `XY` is the node number of your mouse from Step 4 (a full path like `/dev/input/eventX` works too). Press every button once and confirm that **no codes outside 256–287** are reported; if any are, see [Mice with non-standard buttons](../docs/INSTALL.md#mice-with-non-standard-buttons) in the installation guide. Note the button(s) you want to use for vertical/horizontal scrolling down — decimal is easiest (the number, e.g. 275).
@@ -103,10 +101,10 @@ The constants are available as `evdev.ecodes.BTN_*`; set your choice in `/etc/ve
 
 <summary>Click here to expand if you are running Wayland.</summary><br/>
 
-Run `veloscroll_seed.py` ([options](../docs/ADVANCED.md#veloscroll_seedpy-options)) **as your desktop user, not root** — run as root it would target `/root/.config`:
+Run `veloscroll_seed` ([options](../docs/ADVANCED.md#veloscroll_seed-options)) **as your desktop user, not root** — run as root it would target `/root/.config`:
 
 ```bash
-python3 /opt/veloscroll/helpers/veloscroll_seed.py
+/usr/lib/veloscroll/veloscroll_seed
 ```
 
 What it does: it finds your real mouse (via `DEVICE_MATCH`) and copies its per-device pointer settings from the `[Libinput][<vendor>][<product>][<name>]` group in `~/.config/kcminputrc` into a matching group for the virtual device — `[Libinput][<vendor>][<product>][veloscroll-mouse]` (decimal IDs) — then **applies them to your running session through KWin's D-Bus interface**, the same mechanism System Settings' "Apply" uses. After seeding, `veloscroll-mouse` starts out feeling exactly like your real mouse.
@@ -128,7 +126,7 @@ Notes on the output:
 - If your real mouse has no per-device entry in `kcminputrc` — the normal situation on **X11** sessions (see above) — you get `no per-device settings for <name> in kcminputrc — veloscroll-mouse will use system defaults`.
 - If `veloscroll-mouse` isn't registered with KWin yet (daemon not running), the live apply is skipped with a note to re-run after starting it; the file copy itself already happened.
 
-If discovery picks the wrong device (e.g. two mice match your selector), select explicitly with `python3 /opt/veloscroll/helpers/veloscroll_seed.py --name <NAME>`. Re-run it whenever you change mice — update `DEVICE_MATCH` in `/etc/veloscroll/config.ini` first (see [Switching mice on Plasma](#switching-mice-on-plasma) below). To push hand-edited values from `kcminputrc` to a running session without re-seeding, run it with `--apply-only` instead (see [Tuning pointer settings](#tuning-pointer-settings-sensitivityacceleration-mode)).
+If discovery picks the wrong device (e.g. two mice match your selector), select explicitly with `/usr/lib/veloscroll/veloscroll_seed --name <NAME>`. Re-run it whenever you change mice — update `DEVICE_MATCH` in `/etc/veloscroll/config.ini` first (see [Switching mice on Plasma](#switching-mice-on-plasma) below). To push hand-edited values from `kcminputrc` to a running session without re-seeding, run it with `--apply-only` instead (see [Tuning pointer settings](#tuning-pointer-settings-sensitivityacceleration-mode)).
 
 </details>
 
@@ -158,7 +156,7 @@ grabbed /dev/input/event4 Logitech G Pro X Superlight 2   (or whatever your devi
 
 i.e. `grabbed <path> <device name>`. That's it — from here on, use the sections below for tuning and switching mice. Config changes after this are picked up within ~2 s without a restart.
 
-**Wayland:** if you seeded in Step 6 before the daemon started (the normal case with this guide's ordering), re-run `python3 /opt/veloscroll/helpers/veloscroll_seed.py` now so the live apply can find `veloscroll-mouse`.
+**Wayland:** if you seeded in Step 6 before the daemon started (the normal case with this guide's ordering), re-run `/usr/lib/veloscroll/veloscroll_seed` now so the live apply can find `veloscroll-mouse`.
 
 ## Tuning pointer settings (Sensitivity/acceleration mode)
 
@@ -167,9 +165,9 @@ i.e. `grabbed <path> <device name>`. That's it — from here on, use the section
 ### On **Wayland** ###
 - Tune the `veloscroll-mouse` entry in System Settings → Mouse & Touchpad: after seeding it starts with your real mouse's values
 - While veloscroll runs, the daemon exclusively grabs the real mouse — its own KDE entry is bypassed and only the virtual device's settings apply. 
-- Tweaks you make to `veloscroll-mouse` survive restarts and reboots because KWin keys the config by `[vendor][product][name]` and the same IDs are re-advertised on every daemon start. Re-running the seed script resets that entry back to your real mouse's values — that is how you switch mice (see [Switching mice on Plasma](#switching-mice-on-plasma) below).
+- Tweaks you make to `veloscroll-mouse` survive restarts and reboots because KWin keys the config by `[vendor][product][name]` and the same IDs are re-advertised on every daemon start. Re-running the seed program resets that entry back to your real mouse's values — that is how you switch mice (see [Switching mice on Plasma](#switching-mice-on-plasma) below).
 - **Gotcha on Wayland:** hand-editing `kcminputrc` alone will **not** change how a running session feels — KWin only applies per-device settings to an already-registered device through its D-Bus interface, and its file watcher is unreliable on Plasma 6 Wayland (KDE bug 513879). Re-running the seed does not help either: it overwrites the `veloscroll-mouse` group with your real mouse's values.
-- To apply hand-edited values, close and reopen System Settings → Mouse & Touchpad first (with the module open, Apply pushes stale in-memory values and can clobber your edit), then click Apply — or run `python3 /opt/veloscroll/helpers/veloscroll_seed.py --apply-only`, which pushes the file's current `veloscroll-mouse` group to KWin without modifying it. As a last resort, re-login (KWin reads `kcminputrc` when the device registers).
+- To apply hand-edited values, close and reopen System Settings → Mouse & Touchpad first (with the module open, Apply pushes stale in-memory values and can clobber your edit), then click Apply — or run `/usr/lib/veloscroll/veloscroll_seed --apply-only`, which pushes the file's current `veloscroll-mouse` group to KWin without modifying it. As a last resort, re-login (KWin reads `kcminputrc` when the device registers).
 ### On **X11** ###
 - there is no per-device entry — adjust the *global* Mouse & Touchpad settings once instead; they apply to both mice.
 
@@ -177,8 +175,8 @@ i.e. `grabbed <path> <device name>`. That's it — from here on, use the section
 
 **Wayland only:** under X11, no such groups ever exist. Stale `[Libinput][…][veloscroll-mouse]` groups in `kcminputrc` — e.g. `[Libinput][1][1][veloscroll-mouse]` from pre-ID-copy runs (before the daemon advertised your mouse's real USB IDs on the virtual device), or groups left behind by previous mice — are dead config:
 
-- To remove them, run `python3 /opt/veloscroll/helpers/veloscroll_seed.py --remove-stale-config`: it deletes every such group except the one keyed by your current mouse's USB IDs (from `DEVICE_MATCH`; use `--name` to disambiguate), and writes a `.bak-*` backup first. It combines with `--apply-only` in a single run — e.g. right after hand-editing values on a just-switched mouse: the file's current `veloscroll-mouse` group is pushed live first, then stale groups are removed; if the second part fails, the first has already taken effect (both parts are idempotent — just re-run).
-- Re-running the seed resets the live `veloscroll-mouse` entry back to your real mouse's values, so a broken tweak is always recoverable that way too (and from the `.bak-*` backup files).
+- To remove them, run `/usr/lib/veloscroll/veloscroll_seed --remove-stale-config`: it deletes every such group except the one keyed by your current mouse's USB IDs (from `DEVICE_MATCH`; use `--name` to disambiguate), and writes a `.bak-*` backup first. It combines with `--apply-only` in a single run — e.g. right after hand-editing values on a just-switched mouse: the file's current `veloscroll-mouse` group is pushed live first, then stale groups are removed; if the second part fails, the first has already taken effect (both parts are idempotent — just re-run).
+- Re-running the seed program resets the live `veloscroll-mouse` entry back to your real mouse's values, so a broken tweak is always recoverable that way too (and from the `.bak-*` backup files).
 
 ## Switching mice on Plasma
 

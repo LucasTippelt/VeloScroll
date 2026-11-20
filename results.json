@@ -1,0 +1,36 @@
+{
+  "daemons": [
+    {
+      "daemon": "python",
+      "command": "python3 /opt/veloscroll-cpp/veloscroll.py",
+      "workloads": [
+        {"name": "idle", "cpu_pct": 0.299994, "peak_rss_kb": 25948, "emissions": 0, "passthrough": 0, "startup_ms": null, "press_emit_ms": null, "crossing_emit_ms": null, "tick_period_ms": null, "uinput_write_max_ms": null},
+        {"name": "hold", "cpu_pct": 1.39947, "peak_rss_kb": 26044, "emissions": 3433, "passthrough": 5917, "startup_ms": null, "press_emit_ms": 69.600000, "crossing_emit_ms": 3.800000, "tick_period_ms": 4.000000, "uinput_write_max_ms": 0.100000},
+        {"name": "hold_h", "cpu_pct": 1.4995, "peak_rss_kb": 26052, "emissions": 3433, "passthrough": 5917, "startup_ms": null, "press_emit_ms": 69.700000, "crossing_emit_ms": 3.800000, "tick_period_ms": 4.000000, "uinput_write_max_ms": 0.100000},
+        {"name": "reverse", "cpu_pct": 1.49937, "peak_rss_kb": 26052, "emissions": 3433, "passthrough": 5917, "startup_ms": null, "press_emit_ms": 69.600000, "crossing_emit_ms": 3.900000, "tick_period_ms": 4.000000, "uinput_write_max_ms": 0.100000},
+        {"name": "ramp", "cpu_pct": 2.79956, "peak_rss_kb": 26188, "emissions": 3339, "passthrough": 5820, "startup_ms": null, "press_emit_ms": 17.600000, "crossing_emit_ms": 1.200000, "tick_period_ms": 4.000000, "uinput_write_max_ms": 0.100000},
+        {"name": "chatter", "cpu_pct": 0.763736, "peak_rss_kb": 26188, "emissions": 1182, "passthrough": 2286, "startup_ms": null, "press_emit_ms": 69.600000, "crossing_emit_ms": 3.800000, "tick_period_ms": 4.000000, "uinput_write_max_ms": 0.100000},
+        {"name": "burst", "cpu_pct": 0, "peak_rss_kb": 26188, "emissions": 0, "passthrough": 339, "startup_ms": null, "press_emit_ms": null, "crossing_emit_ms": null, "tick_period_ms": 4.000000, "uinput_write_max_ms": 0.000000},
+        {"name": "burst_big", "cpu_pct": 5.70857, "peak_rss_kb": 26788, "emissions": 0, "passthrough": 7436, "startup_ms": null, "press_emit_ms": null, "crossing_emit_ms": null, "tick_period_ms": 4.000000, "uinput_write_max_ms": null},
+        {"name": "sustained", "cpu_pct": 0.966509, "peak_rss_kb": 26796, "emissions": 11034, "passthrough": 18519, "startup_ms": null, "press_emit_ms": 69.700000, "crossing_emit_ms": 3.900000, "tick_period_ms": 4.000000, "uinput_write_max_ms": 0.100000},
+        {"name": "startup", "cpu_pct": 0, "peak_rss_kb": 0, "emissions": 0, "passthrough": 0, "startup_ms": 672.474278, "press_emit_ms": null, "crossing_emit_ms": null, "tick_period_ms": null, "uinput_write_max_ms": null}
+      ]
+    },
+    {
+      "daemon": "cpp",
+      "command": "./build/veloscroll",
+      "workloads": [
+        {"name": "idle", "cpu_pct": 0.199996, "peak_rss_kb": 5396, "emissions": 0, "passthrough": 0, "startup_ms": null, "press_emit_ms": null, "crossing_emit_ms": null, "tick_period_ms": null, "uinput_write_max_ms": null},
+        {"name": "hold", "cpu_pct": 1.09972, "peak_rss_kb": 5508, "emissions": 3433, "passthrough": 5917, "startup_ms": null, "press_emit_ms": 69.600000, "crossing_emit_ms": 3.800000, "tick_period_ms": 4.000000, "uinput_write_max_ms": 0.000000},
+        {"name": "hold_h", "cpu_pct": 1.29954, "peak_rss_kb": 5512, "emissions": 3433, "passthrough": 5917, "startup_ms": null, "press_emit_ms": 69.700000, "crossing_emit_ms": 3.900000, "tick_period_ms": 4.000000, "uinput_write_max_ms": 0.000000},
+        {"name": "reverse", "cpu_pct": 1.39941, "peak_rss_kb": 5512, "emissions": 3432, "passthrough": 5916, "startup_ms": null, "press_emit_ms": 69.600000, "crossing_emit_ms": 3.800000, "tick_period_ms": 4.000000, "uinput_write_max_ms": 0.100000},
+        {"name": "ramp", "cpu_pct": 2.7998, "peak_rss_kb": 5612, "emissions": 3338, "passthrough": 5818, "startup_ms": null, "press_emit_ms": 17.600000, "crossing_emit_ms": 1.100000, "tick_period_ms": 4.000000, "uinput_write_max_ms": 0.100000},
+        {"name": "chatter", "cpu_pct": 0.763662, "peak_rss_kb": 5612, "emissions": 1183, "passthrough": 2288, "startup_ms": null, "press_emit_ms": 69.600000, "crossing_emit_ms": 3.800000, "tick_period_ms": 4.000000, "uinput_write_max_ms": 0.100000},
+        {"name": "burst", "cpu_pct": 0, "peak_rss_kb": 5612, "emissions": 0, "passthrough": 341, "startup_ms": null, "press_emit_ms": null, "crossing_emit_ms": null, "tick_period_ms": 4.000000, "uinput_write_max_ms": 0.000000},
+        {"name": "burst_big", "cpu_pct": 5.69945, "peak_rss_kb": 5852, "emissions": 0, "passthrough": 5804, "startup_ms": null, "press_emit_ms": null, "crossing_emit_ms": null, "tick_period_ms": 4.000000, "uinput_write_max_ms": null},
+        {"name": "sustained", "cpu_pct": 0.733284, "peak_rss_kb": 5852, "emissions": 11033, "passthrough": 18517, "startup_ms": null, "press_emit_ms": 69.600000, "crossing_emit_ms": 3.800000, "tick_period_ms": 4.000000, "uinput_write_max_ms": 0.000000},
+        {"name": "startup", "cpu_pct": 0, "peak_rss_kb": 0, "emissions": 0, "passthrough": 0, "startup_ms": 561.129063, "press_emit_ms": null, "crossing_emit_ms": null, "tick_period_ms": null, "uinput_write_max_ms": null}
+      ]
+    }
+  ]
+}

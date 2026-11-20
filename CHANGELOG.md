@@ -3,10 +3,18 @@
 All notable changes to VeloScroll are documented in this file.
 
 ## [v2.1.0]
+- **Behavior-preserving C++ rewrite of five of the six programs.** The daemon (`veloscroll`) and the four helpers (`veloscroll_seed`, `veloscroll_tuning_helper`, `ListDeviceNames`, `ListButtonPresses`) are now C++ binaries built by CMake, replacing the Python scripts. Behavior is unchanged: same `config.ini` format, parsing/validation semantics, event handling and notch math, log lines (exact strings, levels, order), CLI messages and exit codes, state/distance JSON documents, and `.bak-*` backup mechanics. The **preset (`veloscroll_preset.py`) stays in Python** — it only reads/writes config files and needs no performance rewrite. The state/distance JSON `version` field and the unit `Description` are unchanged (`2.1.0`), so the GUI keeps reading them.
+  - **Install/deploy change:** the five binaries install flat to `/usr/lib/veloscroll/` (the `helpers/` subdirectory is gone); the deploy is now `cmake -B build && cmake --build build && sudo cmake --install build` plus copying `veloscroll_preset.py`. The unit's `ExecStart` is now `/usr/lib/veloscroll/veloscroll` (no `python3`).
+  - **Tests:** the non-preset pytest suite was ported 1:1 to C++ (GoogleTest, run via `ctest`); the preset tests stay in Python (pytest). CI runs both.
+  - **Benchmark:** a dev-only `veloscroll-bench` harness drives the daemon under deterministic workloads; the one-time Python-vs-C++ comparison is captured in [docs/BENCHMARK.md](docs/BENCHMARK.md), and a permanent CI job tracks the C++ daemon against that baseline.
 - **Scroll Bypass (`DISABLED_BTN`):** the "swallow a button" no-op is now a latch that bypasses velocity scrolling entirely (vertical + horizontal). A press edge toggles it on/off at runtime — always starts off per daemon start, never persisted; while ON the scroll buttons behave as normal clicks and movement passes through unmediated. Set `none` to disable the feature.
   - The optional GUI renders a red tray icon from the new additive `bypass` field in the state file (requires `STATE_FILE = true`; older GUIs ignore it).
 - **Cleanup of `/run/veloscroll`:** stale feed documents (`state`, `distance`) and their orphaned `.tmp-*` crash leftovers are removed at startup and on an accepted hot-reload whenever the corresponding flag is off. Only each feed's exact path and its own tmp pattern in that directory are ever touched — never other files, never the directory itself (systemd `RuntimeDirectory` owns `/run/veloscroll`'s lifecycle).
 - Parity with GUI 2.Y.Z (full parity with 2.2.0+, gracefull fallback with earlier versions) Once enough features accumulate or a real parity break occures, Version will be bumped to v3.0.0 and the leftover DISABLED_BTN key will get renamed into SCROLL_BYPASS_BTN which will actually break parity.
+
+### Follow-up (separate repo)
+
+- **GUI repo coupling:** the [VeloScroll GUI](https://github.com/LucasTippelt/VeloScroll-GUI) one-click **Update daemon…** hardcodes the five `.py` deploy paths and the "veloscroll.py changed → restart" trigger, and re-runs the preset/seed/tuning helpers as `python3 <path>`. After this rewrite the GUI update flow breaks for the four programs that became binaries (the preset stays `.py` and keeps working) until the GUI repo is updated to build + deploy the binaries. The state/distance JSON contract is unchanged, so GUI *reading* keeps working.
 
 
 ## [v2.0.0]

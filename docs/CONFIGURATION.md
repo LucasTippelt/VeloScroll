@@ -5,17 +5,17 @@
 1. [Customize and reload](#customize-and-reload)
 2. [config.ini keys (hot-reloaded)](#configini-keys-hot-reloaded)
 3. [Starting points and presets](#starting-points-and-presets)
-4. [Tuning aid: `veloscroll_tuning_helper.py`](#tuning-aid-veloscroll_tuning_helperpy)
+4. [Tuning aid: `veloscroll_tuning_helper`](#tuning-aid-veloscroll_tuning_helper)
 
 ---
 
 ## Customize and reload
 
-**Do not edit `veloscroll.py` to change your settings.** Every daemon tunable can be set in `/etc/veloscroll/config.ini`, which is hot-reloaded within ~2 s and lives outside the repo, so your configuration survives updates. Local edits to `veloscroll.py` are lost (or conflict) on the next update, and require a manual restart anyway.
+**Do not edit the daemon source to change your settings.** Every daemon tunable can be set in `/etc/veloscroll/config.ini`, which is hot-reloaded within ~2 s and lives outside the repo, so your configuration survives updates. Local edits to the daemon source are lost (or conflict) on the next update, and require a manual rebuild and restart anyway.
 
-- **Two config sources:** per key, a non-empty value in `/etc/veloscroll/config.ini` overrides the built-in default at the top of `/opt/veloscroll/veloscroll.py`.
+- **Two config sources:** per key, a non-empty value in `/etc/veloscroll/config.ini` overrides the built-in default in the daemon source (`src/common/config.cpp`).
 - **Supported way:** editing `/etc/veloscroll/config.ini` is the only supported way to configure the daemon.
-- **Fallbacks:** a missing or empty key falls back to the built-in default. Every `config.ini` key exists in `veloscroll.py` as its fallback.
+- **Fallbacks:** a missing or empty key falls back to the built-in default. Every `config.ini` key exists in the daemon source as its fallback.
 
 ---
 
@@ -30,7 +30,7 @@ Keys with an `_H` suffix are horizontal variants. Where noted, an unset or `none
 | `NAME_MATCH` | Case-insensitive substring of your mouse's name that selects it. Used only when `DEVICE_MATCH` is `None` (fallback). | Use a short unique fragment from the device list; if any other device shares it, prefer `DEVICE_MATCH`. Recommended if you want to pipe another virtual device into VeloScroll. |
 | `DEVICE_MATCH` | Recommended precise selector for a physical device; overrides `NAME_MATCH`. An exact USB ID pair (`0x46d, 0xc084`) or a stable path string (e.g. `/dev/input/by-id/...`) for two identical mice. | Set it to your mouse's USB IDs: stable across reboots/ports, and lets per-device pointer rules apply automatically. See [Installation](INSTALL.md#installation), step 5. |
 | `DPI` | Your mouse's current DPI (counts/inch). Converts inches to raw counts. | Set it to your mouse's current DPI setting, not its maximum. |
-| `SCROLL_BTN` | Key code of the button to hold for scrolling (evdev name like `BTN_SIDE`, or decimal code, e.g. `275`). | Find it with `ListButtonPresses.py` (see [Installation](INSTALL.md#installation), step 6). Names are `evdev.ecodes.BTN_*`. |
+| `SCROLL_BTN` | Key code of the button to hold for scrolling (evdev name like `BTN_SIDE`, or decimal code, e.g. `275`). | Find it with `ListButtonPresses` (see [Installation](INSTALL.md#installation), step 6). Names are the standard `BTN_*` codes. |
 | `SCROLL_BTN_H` | Optional second button to hold for velocity scrolling. By default horizontal, driven by mouse X movement (emits `REL_HWHEEL`/`REL_HWHEEL_HI_RES`), using the vertical ramp unless overridden by the `_H` keys. With `VERTICAL_H = true` it emits vertical wheel events from up/down movement instead, at the same `_H`-key values. Evdev name or decimal code, or `none` to disable (default). | Must differ from `SCROLL_BTN` and `DISABLED_BTN`. `INVERT` flips both axes (`INVERT_H` overrides it for the H axis); see the hardware docs for direction notes. |
 | `DISABLED_BTN` | Scroll Bypass latch (`[scroll-bypass]`): key code of a button that toggles bypassing velocity scrolling entirely on/off at runtime (always starts off per daemon start); while ON the scroll buttons behave as normal clicks and movement is unmediated. Or `none` to disable this feature. | Every edge of this button is consumed in both states, so it never reaches the OS — its only effect is toggling the latch. The GUI shows a red tray icon while latched (requires `STATE_FILE = true`). Set `none` if you don't want a bypass latch. |
 
@@ -111,9 +111,9 @@ Or apply a preset in one command with the preset helper (see the [Presets guide]
 
 ---
 
-## Tuning aid: `veloscroll_tuning_helper.py`
+## Tuning aid: `veloscroll_tuning_helper`
 
-`veloscroll_tuning_helper.py` measures your actual hand movement so you can set the physical distance keys (`DEADZONE_IN`/`FULL_IN` + `_H`) from real distances instead of guesswork, and sanity-check `DPI`, `MAX_RATE`, `MIN_RATE` and `CURVE`.
+`veloscroll_tuning_helper` measures your actual hand movement so you can set the physical distance keys (`DEADZONE_IN`/`FULL_IN` + `_H`) from real distances instead of guesswork, and sanity-check `DPI`, `MAX_RATE`, `MIN_RATE` and `CURVE`.
 
 With the daemon stopped, it exclusively grabs the configured mouse (all matching devices, full daemon parity). Each hold prints:
 
@@ -125,7 +125,7 @@ With the daemon stopped, it exclusively grabs the configured mouse (all matching
 
 ```bash
 sudo systemctl stop veloscroll
-sudo python3 /usr/lib/veloscroll/helpers/veloscroll_tuning_helper.py   # deployed copy (INSTALL step 4); with a per-user config (--config PATH) the repo's script works too, since nothing elevated runs
+sudo /usr/lib/veloscroll/veloscroll_tuning_helper   # deployed copy (INSTALL step 4); with a per-user config (--config PATH) the built binary works too, since nothing elevated runs
 # hold the scroll button and move; read the milestone + summary lines
 # set DEADZONE_IN / FULL_IN (+ _H) in /etc/veloscroll/config.ini to your liking
 # the helper also hot-reloads config.ini, so you can set -> test in one workflow

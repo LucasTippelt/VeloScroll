@@ -4,7 +4,7 @@ There is no automatic update mechanism in the daemon itself — when a new versi
 
 **The running daemon is always the deployed copy in `/usr/lib/veloscroll`, never the checkout.** After checking out *any* commit or tag — an update, a rollback, local dev iteration on the repo — run the deploy block (step 3) before restarting. Manual work on the repo reaches root only through that explicit step; a `git pull` can touch any file without breaking the privilege boundary, because the checkout is user-owned source and nothing root-executed lives in it.
 
-Your `/etc/veloscroll/config.ini` lives outside the repo and is left untouched by an update. Unknown keys are ignored with a warning, and removed keys fall back to built-in defaults. This is also why all configuration belongs in `config.ini`: local edits to `veloscroll.py` are lost or conflict on every update (see [Customize and reload](CONFIGURATION.md#customize-and-reload)).
+Your `/etc/veloscroll/config.ini` lives outside the repo and is left untouched by an update. Unknown keys are ignored with a warning, and removed keys fall back to built-in defaults. This is also why all configuration belongs in `config.ini`: local edits to the daemon source are lost or conflict on every update (see [Customize and reload](CONFIGURATION.md#customize-and-reload)).
 
 ---
 
@@ -15,11 +15,11 @@ Your `/etc/veloscroll/config.ini` lives outside the repo and is left untouched b
 The daemon runs as root from `/usr/lib/veloscroll`, so treat an update like installing any other software:
 
 - Read the release notes, or `git log --oneline` for the incoming commits.
-- Check whether `veloscroll.service` or one of the five deployed files (`veloscroll.py`, `veloscroll_preset.py`, `helpers/ListDeviceNames.py`, `helpers/ListButtonPresses.py`, `helpers/veloscroll_tuning_helper.py`) changed:
+- Check whether `veloscroll.service` or any of the deployed code changed — the C++ sources under `src/` (built into the five binaries), `veloscroll_preset.py`, or `CMakeLists.txt`:
 
   ```bash
-  git -C /opt/veloscroll fetch origin main
-  git -C /opt/veloscroll diff --name-only HEAD..origin/main
+  git -C /opt/veloscroll fetch origin cpp
+  git -C /opt/veloscroll diff --name-only HEAD..origin/cpp
   ```
 
 - Review any diff before running the update.
@@ -29,24 +29,23 @@ The daemon runs as root from `/usr/lib/veloscroll`, so treat an update like inst
 The checkout is user-owned, so this runs as your user:
 
 ```bash
-git -C /opt/veloscroll pull origin main
+git -C /opt/veloscroll pull origin cpp
 ```
 
 To pin a specific version instead (or to roll back, see below), check out a tag or commit — then continue with step 3 either way.
 
 ### 3. Re-deploy the root-executed files
 
-Run the deploy block from [Installation](INSTALL.md#installation) step 4:
+Run the build + deploy block from [Installation](INSTALL.md#installation) step 4:
 
 ```bash
-sudo mkdir -p /usr/lib/veloscroll/helpers
-sudo cp /opt/veloscroll/veloscroll.py /opt/veloscroll/veloscroll_preset.py /usr/lib/veloscroll/
-sudo cp /opt/veloscroll/helpers/ListDeviceNames.py \
-        /opt/veloscroll/helpers/ListButtonPresses.py \
-        /opt/veloscroll/helpers/veloscroll_tuning_helper.py /usr/lib/veloscroll/helpers/
+cd /opt/veloscroll
+cmake -B build
+cmake --build build -j"$(nproc)"
+sudo cmake --install build                       # installs the five binaries + veloscroll.service + docs
+sudo cp /opt/veloscroll/veloscroll_preset.py /usr/lib/veloscroll/
 sudo chown -R root:root /usr/lib/veloscroll
-sudo chmod 755 /usr/lib/veloscroll /usr/lib/veloscroll/*.py \
-               /usr/lib/veloscroll/helpers /usr/lib/veloscroll/helpers/*.py
+sudo chmod 755 /usr/lib/veloscroll /usr/lib/veloscroll/veloscroll_preset.py
 ```
 
 It is idempotent and cheap — run it on every update, or only when one of the five files changed (step 1's diff tells you). Skipping it means the old deployed code keeps running: safe by construction, but not what you just pulled.
@@ -62,7 +61,7 @@ sudo systemctl daemon-reload
 
 ### 5. Restart and verify
 
-Code changes never hot-reload; only `config.ini` does. A restart is needed when `veloscroll.py` or the service file changed — preset/helper-only changes need no daemon restart (the GUI helper re-runs them as fresh processes).
+Code changes never hot-reload; only `config.ini` does. A restart is needed when the daemon binary or the service file changed — preset/helper-only changes need no daemon restart (the GUI helper re-runs them as fresh processes).
 
 ```bash
 sudo systemctl restart veloscroll
@@ -91,7 +90,7 @@ journalctl -u veloscroll -n 10
 
 ## One-click update via the GUI
 
-If you use the [VeloScroll GUI](https://github.com/LucasTippelt/VeloScroll-GUI), its **Update daemon…** button performs steps 2–5 for you behind a polkit prompt: it pulls as the checkout owner, re-deploys any changed files to `/usr/lib/veloscroll` refreshes the unit when it changed, restarts only when `veloscroll.py` or the unit changed, and tails the journal — with a transcript of every step and a one-line rollback command.
+If you use the [VeloScroll GUI](https://github.com/LucasTippelt/VeloScroll-GUI), its **Update daemon…** button performs steps 2–5 for you behind a polkit prompt: it pulls as the checkout owner, rebuilds and re-deploys any changed code to `/usr/lib/veloscroll`, refreshes the unit when it changed, restarts only when the daemon binary or the unit changed, and tails the journal — with a transcript of every step and a one-line rollback command.
 
 ---
 
