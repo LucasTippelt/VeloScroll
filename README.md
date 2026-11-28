@@ -3,6 +3,14 @@
 Variable-velocity scrolling for Linux mice: hold/click a button, move the mouse, and scroll at a speed proportional to how far you have moved from the press point.
 **It has an entirely Opt-in Gui at https://github.com/LucasTippelt/VeloScroll-GUI.** This GUI acts as a convenient Frontend to configure the core VeloScroll daemon. It writes to the config file and reads from the new Runtime files `/run/veloscroll/state` and `/run/veloscroll/distance`(these only get written when explicitly set to true in config.ini, false by default).
 
+
+## Who is this for?
+
+- Powerusers
+- Doomscrollers
+- Programmers
+- Editors (Audio/Video) who work with large horizontal timelines
+
 ## Documentation
 
 All command-line only guides live in [`docs/`](docs/).
